@@ -1,0 +1,1319 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#05070a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="SL Free Tone — Zero-Latency Web Octapad with Web Serial & WebUSB OTG support" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon-192.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.svg" />
+  <title>SL Free Tone — Octapad PWA</title>
+  <style>
+    :root {
+      --bg: #05070a;
+      --surface: #0e141f;
+      --surface-2: #172133;
+      --border: #2c3e5c;
+      --text: #eef4ff;
+      --muted: #93a6c7;
+      --accent: #00e5ff;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --ok: #10b981;
+      --learn: #a855f7;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+
+    #splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: radial-gradient(circle at 50% 40%, #13253d 0%, #05070a 78%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      cursor: pointer;
+    }
+
+    #splash.done {
+      display: none;
+    }
+
+    .logo {
+      font-size: clamp(1.8rem, 5vw, 3rem);
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: var(--accent);
+    }
+
+    .sub {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    /* Main Landscape Octapad Workspace */
+    .octapad-shell {
+      display: grid;
+      grid-template-columns: 1fr 255px;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      gap: 8px;
+      padding: 8px;
+      background: var(--bg);
+      overflow: hidden;
+    }
+
+    /* Scrollable Left Wrapper */
+    .pad-scroll-wrap {
+      height: 100%;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
+      touch-action: pan-y;
+      padding-right: 4px;
+      padding-bottom: 18px;
+    }
+
+    .pad-scroll-wrap::-webkit-scrollbar {
+      width: 6px;
+    }
+    .pad-scroll-wrap::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 6px;
+    }
+    .pad-scroll-wrap::-webkit-scrollbar-thumb {
+      background: #33486b;
+      border-radius: 6px;
+    }
+
+    /* Dynamic Pad Grid Area */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-auto-rows: minmax(115px, auto);
+      gap: 8px;
+      min-height: 100%;
+      align-content: stretch;
+      touch-action: pan-y;
+    }
+
+    .pad {
+      position: relative;
+      background:
+        radial-gradient(circle at 50% 95%, rgba(0, 140, 255, 0.28), transparent 65%),
+        linear-gradient(160deg, #101826 0%, #090d14 100%);
+      border: 2px solid #475569;
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      touch-action: pan-y;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
+    }
+
+    .pad.hit {
+      background:
+        radial-gradient(circle at 50% 65%, rgba(0, 229, 255, 0.35), transparent 70%),
+        linear-gradient(160deg, #173552 0%, #0d1d2e 100%);
+      border-color: var(--accent);
+    }
+
+    .pad.learning {
+      border-color: var(--learn);
+      background: #231436;
+    }
+
+    .pad-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .pad-top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+    }
+
+    .pad-title {
+      font-weight: 800;
+      font-size: 0.92rem;
+    }
+
+    .midi-tag {
+      font-size: 0.7rem;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(5, 7, 10, 0.75);
+      color: var(--accent);
+      border: 1px solid rgba(0, 229, 255, 0.25);
+      pointer-events: none;
+    }
+
+    .del-pad-btn {
+      display: none;
+      width: auto;
+      padding: 1px 6px;
+      font-size: 0.75rem;
+      line-height: 1.2;
+      border-radius: 5px;
+      background: rgba(239, 68, 68, 0.24);
+      border: 1px solid rgba(239, 68, 68, 0.65);
+      color: #fca5a5;
+      cursor: pointer;
+    }
+
+    body.editing .del-pad-btn {
+      display: inline-block;
+    }
+
+    .pad-sound {
+      font-size: 0.78rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+      pointer-events: none;
+    }
+
+    .pad-info {
+      font-size: 0.68rem;
+      color: #7c90b3;
+      pointer-events: none;
+    }
+
+    .edit-panel {
+      display: none;
+      flex-direction: column;
+      gap: 5px;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--border);
+      touch-action: pan-y;
+    }
+
+    body.editing .edit-panel {
+      display: flex;
+    }
+
+    /* Right Side Control Panel */
+    .side-panel {
+      background: linear-gradient(180deg, #0d131d 0%, #080b10 100%);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+      height: 100%;
+      min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+    }
+
+    .side-header {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: center;
+      text-align: center;
+    }
+
+    .brand-title {
+      font-size: 0.95rem;
+      font-weight: 900;
+      letter-spacing: 1px;
+      color: #84cc16;
+    }
+
+    .status {
+      font-size: 0.72rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      width: 100%;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status.on {
+      color: #a7f3d0;
+      border-color: rgba(16, 185, 129, 0.5);
+      background: rgba(16, 185, 129, 0.15);
+    }
+
+    /* Install PWA Button */
+    button.install-btn {
+      display: none;
+      background: rgba(0, 229, 255, 0.16);
+      border-color: rgba(0, 229, 255, 0.55);
+      color: #a5f3fc;
+      font-size: 0.75rem;
+    }
+
+    /* Edit Mode Only Add Pad Section */
+    .edit-only-tools {
+      display: none;
+      width: 100%;
+      flex-direction: column;
+      gap: 5px;
+      padding-top: 4px;
+      border-top: 1px dashed var(--border);
+    }
+
+    body.editing .edit-only-tools {
+      display: flex;
+    }
+
+    button.add-pad-btn {
+      background: rgba(16, 185, 129, 0.2);
+      border-color: rgba(16, 185, 129, 0.6);
+      color: #6ee7b7;
+    }
+
+    .pad-count-hint {
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    .preset-box {
+      background: radial-gradient(circle at 50% 20%, rgba(13, 148, 136, 0.25), rgba(10, 15, 24, 0.95));
+      border: 1px solid rgba(45, 212, 191, 0.35);
+      border-radius: 10px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .preset-display {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 28px;
+      font-weight: 800;
+      font-size: 0.92rem;
+      color: #fb7185;
+      text-align: center;
+      word-break: break-word;
+    }
+
+    button, select, input[type="text"] {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 0.78rem;
+      outline: none;
+      width: 100%;
+    }
+
+    input[type="text"] {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    button.primary {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #fff;
+    }
+
+    button.edit-on {
+      background: var(--warn);
+      border-color: var(--warn);
+      color: #111;
+    }
+
+    button.danger {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+    }
+
+    .btn-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    .row input[type="range"] {
+      width: 55%;
+      accent-color: var(--accent);
+      touch-action: pan-x;
+    }
+
+    .row select {
+      width: auto;
+      padding: 2px 5px;
+      font-size: 0.7rem;
+    }
+
+    .pick-file, .learn-btn, .swap-btn {
+      display: block;
+      width: 100%;
+      padding: 5px 6px;
+      text-align: center;
+      border-radius: 6px;
+      background: #202c40;
+      border: 1px solid #324463;
+      color: #fff;
+      font-size: 0.7rem;
+      cursor: pointer;
+    }
+
+    .pick-file input {
+      display: none;
+    }
+
+    .learn-btn {
+      background: rgba(168, 85, 247, 0.22);
+      border-color: rgba(168, 85, 247, 0.55);
+      color: #e9d5ff;
+    }
+
+    .learn-btn.active {
+      background: var(--learn);
+      border-color: var(--learn);
+      color: #fff;
+      font-weight: 700;
+    }
+
+    .swap-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    .swap-row select {
+      flex: 1;
+      padding: 3px 4px;
+      font-size: 0.7rem;
+    }
+
+    .swap-btn {
+      width: auto;
+      padding: 3px 6px;
+      background: rgba(0, 229, 255, 0.14);
+      border-color: rgba(0, 229, 255, 0.4);
+      color: #a5f3fc;
+    }
+
+    /* Portrait fallback */
+    @media (max-width: 640px) and (orientation: portrait) {
+      html, body {
+        overflow-y: auto;
+        height: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      .octapad-shell {
+        grid-template-columns: 1fr;
+        height: auto;
+        min-height: 100vh;
+        overflow: visible;
+      }
+      .pad-scroll-wrap {
+        height: auto;
+        overflow: visible;
+        padding-right: 0;
+      }
+      .grid {
+        grid-template-columns: repeat(2, 1fr);
+        grid-auto-rows: minmax(120px, auto);
+        height: auto;
+      }
+      .side-panel {
+        height: auto;
+        overflow: visible;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="splash">
+    <div class="logo">SL FREE TONE</div>
+    <div class="sub">ZERO-LATENCY OCTAPAD • TAP TO START</div>
+  </div>
+
+  <div class="octapad-shell">
+    <div id="padScrollWrap" class="pad-scroll-wrap">
+      <main id="padGrid" class="grid"></main>
+    </div>
+
+    <aside class="side-panel">
+      <div class="side-header">
+        <div class="brand-title">SL OCTAPAD</div>
+        <span id="otgStatus" class="status">OTG: Off</span>
+        <div class="btn-row-2">
+          <button id="connectBtn" class="primary">Connect OTG</button>
+          <button id="editBtn">Edit: OFF</button>
+        </div>
+
+        <button id="installAppBtn" type="button" class="install-btn">Install App</button>
+
+        <!-- Visible ONLY when Edit Mode is ON -->
+        <div class="edit-only-tools">
+          <button id="addPadBtn" type="button" class="add-pad-btn">+ Add Pad</button>
+          <span id="padCountLabel" class="pad-count-hint">Total Pads: 8</span>
+        </div>
+      </div>
+
+      <div class="preset-box">
+        <select id="presetSelect"></select>
+        <div id="presetActiveLabel" class="preset-display">1 MOLAM</div>
+        <input id="presetNameInput" type="text" placeholder="New preset name..." />
+        <div class="btn-row-2">
+          <button id="savePresetBtn">Save</button>
+          <button id="deletePresetBtn" class="danger">Delete</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // Register PWA Service Worker
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+
+    // Handle PWA Install Prompt
+    let deferredInstallPrompt = null;
+    const installAppBtn = document.getElementById("installAppBtn");
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (installAppBtn) installAppBtn.style.display = "block";
+    });
+
+    if (installAppBtn) {
+      installAppBtn.addEventListener("click", async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        installAppBtn.style.display = "none";
+      });
+    }
+
+    window.addEventListener("appinstalled", () => {
+      if (installAppBtn) installAppBtn.style.display = "none";
+    });
+
+    const DEFAULT_NOTES = [36, 38, 42, 46, 45, 47, 49, 51, 53, 55, 57, 59, 60, 62, 64, 65];
+    const PRESETS_KEY = "sl_free_tone_presets_v4";
+    const CURRENT_KEY = "sl_free_tone_current_v4";
+
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    let ctx = null;
+
+    function getAudioCtx() {
+      if (!ctx) ctx = new AudioCtx({ latencyHint: "interactive" });
+      if (ctx.state === "suspended") ctx.resume();
+      return ctx;
+    }
+
+    function makeFallbackBuffer(audioCtx, idx) {
+      const len = Math.floor(audioCtx.sampleRate * 0.14);
+      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        const t = i / audioCtx.sampleRate;
+        const f = 130 + idx * 24;
+        ch[i] = Math.sin(2 * Math.PI * f * t) * Math.exp(-t * 22);
+      }
+      return buf;
+    }
+
+    function createPadObject(idx) {
+      const fallbackNote = idx < DEFAULT_NOTES.length ? DEFAULT_NOTES[idx] : Math.min(127, 36 + idx * 2);
+      return {
+        name: `Pad ${idx + 1}`,
+        midiNote: fallbackNote,
+        pitch: 1.0,
+        volume: 0.85,
+        sensitivity: 1.0,
+        soundName: `Default Sound ${idx + 1}`,
+        audioData: null
+      };
+    }
+
+    function defaultPads(count = 8) {
+      return Array.from({ length: count }, (_, i) => createPadObject(i));
+    }
+
+    let presets = {};
+    let currentName = "1 MOLAM";
+    let pads = defaultPads(8);
+    let buffers = new Array(8).fill(null);
+    let editing = false;
+    let learningPadIdx = null;
+
+    function normalizePads(list) {
+      if (!Array.isArray(list) || list.length === 0) return defaultPads(8);
+      return list.map((p, idx) => ({
+        name: p.name || `Pad ${idx + 1}`,
+        midiNote: typeof p.midiNote === "number" ? p.midiNote : createPadObject(idx).midiNote,
+        pitch: typeof p.pitch === "number" ? p.pitch : 1.0,
+        volume: typeof p.volume === "number" ? p.volume : 0.85,
+        sensitivity: typeof p.sensitivity === "number" ? p.sensitivity : 1.0,
+        soundName: p.soundName || `Default Sound ${idx + 1}`,
+        audioData: p.audioData || null
+      }));
+    }
+
+    function loadState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(PRESETS_KEY) || "null");
+        if (saved && Object.keys(saved).length > 0) presets = saved;
+      } catch (_) {}
+
+      if (!Object.keys(presets).length) {
+        presets = { "1 MOLAM": defaultPads(8) };
+      }
+
+      const active = localStorage.getItem(CURRENT_KEY);
+      currentName = (active && presets[active]) ? active : Object.keys(presets)[0];
+      pads = normalizePads(JSON.parse(JSON.stringify(presets[currentName])));
+      buffers = new Array(pads.length).fill(null);
+    }
+
+    function saveState() {
+      presets[currentName] = JSON.parse(JSON.stringify(pads));
+      try {
+        localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
+        localStorage.setItem(CURRENT_KEY, currentName);
+      } catch (err) {
+        alert("Storage පිරී ඇත. කුඩා audio ෆයිල් භාවිතා කරන්න හෝ පැරණි preset මකන්න.");
+      }
+    }
+
+    async function loadPadBuffer(i) {
+      const aCtx = getAudioCtx();
+      if (pads[i] && pads[i].audioData) {
+        try {
+          const res = await fetch(pads[i].audioData);
+          const arr = await res.arrayBuffer();
+          buffers[i] = await aCtx.decodeAudioData(arr);
+          return;
+        } catch (_) {}
+      }
+      buffers[i] = makeFallbackBuffer(aCtx, i);
+    }
+
+    async function loadAllBuffers() {
+      buffers = new Array(pads.length).fill(null);
+      for (let i = 0; i < pads.length; i++) {
+        await loadPadBuffer(i);
+      }
+    }
+
+    const flashMap = new Map();
+    function flashPad(i) {
+      const el = document.querySelector(`.pad[data-i="${i}"]`);
+      if (!el) return;
+      el.classList.add("hit");
+      flashMap.set(i, performance.now() + 65);
+
+      if (!flashMap.has("running")) {
+        flashMap.set("running", true);
+        const tick = (now) => {
+          let active = false;
+          for (const [k, exp] of flashMap.entries()) {
+            if (k === "running") continue;
+            const node = document.querySelector(`.pad[data-i="${k}"]`);
+            if (now >= exp) {
+              if (node) node.classList.remove("hit");
+              flashMap.delete(k);
+            } else {
+              active = true;
+            }
+          }
+          if (active) requestAnimationFrame(tick);
+          else flashMap.delete("running");
+        };
+        requestAnimationFrame(tick);
+      }
+    }
+
+    function playPad(i, vel = 1.0) {
+      if (i < 0 || i >= pads.length) return;
+      const aCtx = getAudioCtx();
+      const buf = buffers[i] || makeFallbackBuffer(aCtx, i);
+      const p = pads[i];
+
+      const src = aCtx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = Math.max(0.25, Math.min(4.0, p.pitch));
+
+      const gain = aCtx.createGain();
+      gain.gain.value = Math.max(0, Math.min(1.5, p.volume * vel * p.sensitivity));
+
+      src.connect(gain);
+      gain.connect(aCtx.destination);
+      src.start(0);
+      flashPad(i);
+    }
+
+    const padScrollWrap = document.getElementById("padScrollWrap");
+
+    async function addNewPad() {
+      if (!editing) return;
+      const newIdx = pads.length;
+      pads.push(createPadObject(newIdx));
+      buffers.push(null);
+      saveState();
+      updatePresetList();
+      await loadPadBuffer(newIdx);
+      renderGrid();
+      if (padScrollWrap) {
+        requestAnimationFrame(() => {
+          padScrollWrap.scrollTo({ top: padScrollWrap.scrollHeight, behavior: "smooth" });
+        });
+      }
+    }
+
+    async function deletePad(idx) {
+      if (!editing) return;
+      if (pads.length <= 1) {
+        alert("අවම වශයෙන් එක් පෑඩ් කොටුවක්වත් තිබිය යුතුය.");
+        return;
+      }
+      if (learningPadIdx === idx) {
+        learningPadIdx = null;
+      } else if (learningPadIdx !== null && learningPadIdx > idx) {
+        learningPadIdx -= 1;
+      }
+
+      pads.splice(idx, 1);
+      buffers.splice(idx, 1);
+
+      pads.forEach((p, i) => {
+        if (/^Pad \d+$/.test(p.name)) {
+          p.name = `Pad ${i + 1}`;
+        }
+      });
+
+      saveState();
+      updatePresetList();
+      renderGrid();
+    }
+
+    async function swapPadSounds(idxA, idxB) {
+      if (idxA === idxB || idxA < 0 || idxB < 0 || idxA >= pads.length || idxB >= pads.length) return;
+      const fields = ["soundName", "audioData", "pitch", "volume", "sensitivity"];
+      for (const key of fields) {
+        const tmp = pads[idxA][key];
+        pads[idxA][key] = pads[idxB][key];
+        pads[idxB][key] = tmp;
+      }
+      saveState();
+      await loadPadBuffer(idxA);
+      await loadPadBuffer(idxB);
+      renderGrid();
+    }
+
+    function setLearnMode(idx) {
+      learningPadIdx = (learningPadIdx === idx) ? null : idx;
+      document.querySelectorAll(".pad").forEach((card, i) => {
+        card.classList.toggle("learning", i === learningPadIdx);
+      });
+      document.querySelectorAll(".learn-btn").forEach((btn) => {
+        const i = Number(btn.dataset.learn);
+        const isLearning = i === learningPadIdx;
+        btn.classList.toggle("active", isLearning);
+        btn.textContent = isLearning ? "Hit Pad Now..." : `MIDI Learn (Key: ${pads[i].midiNote})`;
+      });
+    }
+
+    const padGrid = document.getElementById("padGrid");
+    const padCountLabel = document.getElementById("padCountLabel");
+
+    function updateGridColumns() {
+      if (window.innerWidth > 640 || window.innerHeight < window.innerWidth) {
+        const cols = pads.length > 10 ? 5 : 4;
+        padGrid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+      } else {
+        padGrid.style.gridTemplateColumns = "";
+      }
+      if (padCountLabel) {
+        padCountLabel.textContent = `Total Pads: ${pads.length}`;
+      }
+    }
+
+    function renderGrid() {
+      padGrid.innerHTML = "";
+      updateGridColumns();
+
+      pads.forEach((p, i) => {
+        const card = document.createElement("div");
+        card.className = "pad" + (learningPadIdx === i ? " learning" : "");
+        card.dataset.i = i;
+
+        const swapOptions = pads
+          .map((otherPad, otherIdx) => otherIdx !== i ? `<option value="${otherIdx}">${otherPad.name}</option>` : "")
+          .join("");
+
+        card.innerHTML = `
+          <div>
+            <div class="pad-top">
+              <span class="pad-title">${p.name}</span>
+              <div class="pad-top-right">
+                <span class="midi-tag" id="midi-${i}">MIDI: ${p.midiNote}</span>
+                <button type="button" class="del-pad-btn" data-del-pad="${i}" title="Delete Pad">×</button>
+              </div>
+            </div>
+            <div class="pad-sound" id="snd-${i}">${p.soundName}</div>
+          </div>
+          <div class="pad-info" id="info-${i}">
+            Pitch ${p.pitch.toFixed(2)}x | Vol ${Math.round(p.volume * 100)}% | Sens ${p.sensitivity.toFixed(2)}x
+          </div>
+
+          <div class="edit-panel" data-edit="1">
+            <label class="pick-file">
+              Select Sound
+              <input type="file" accept="audio/*" data-file="${i}" />
+            </label>
+
+            ${pads.length > 1 ? `
+              <div class="swap-row">
+                <span>Swap:</span>
+                <select data-swap-target="${i}">${swapOptions}</select>
+                <button type="button" class="swap-btn" data-swap-btn="${i}">Swap</button>
+              </div>
+            ` : ""}
+
+            <button type="button" class="learn-btn ${learningPadIdx === i ? "active" : ""}" data-learn="${i}">
+              ${learningPadIdx === i ? "Hit Pad Now..." : `MIDI Learn (Key: ${p.midiNote})`}
+            </button>
+
+            <div class="row">
+              <span>Pitch (${p.pitch.toFixed(2)}x)</span>
+              <input type="range" min="0.5" max="2.0" step="0.02" value="${p.pitch}" data-pitch="${i}" />
+            </div>
+
+            <div class="row">
+              <span>Volume (${Math.round(p.volume * 100)}%)</span>
+              <input type="range" min="0" max="1" step="0.02" value="${p.volume}" data-vol="${i}" />
+            </div>
+
+            <div class="row">
+              <span>Sens (${p.sensitivity.toFixed(2)}x)</span>
+              <input type="range" min="0.2" max="2.5" step="0.05" value="${p.sensitivity}" data-sens="${i}" />
+            </div>
+          </div>
+        `;
+
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let touchMoved = false;
+
+        card.addEventListener("touchstart", (e) => {
+          if (e.target.closest("[data-edit]") || e.target.closest("[data-del-pad]")) return;
+          const t = e.changedTouches[0];
+          touchStartX = t.clientX;
+          touchStartY = t.clientY;
+          touchMoved = false;
+
+          if (!editing) {
+            playPad(i, 1.0);
+          }
+        }, { passive: true });
+
+        card.addEventListener("touchmove", (e) => {
+          const t = e.changedTouches[0];
+          if (Math.abs(t.clientY - touchStartY) > 10 || Math.abs(t.clientX - touchStartX) > 10) {
+            touchMoved = true;
+          }
+        }, { passive: true });
+
+        card.addEventListener("touchend", (e) => {
+          if (e.target.closest("[data-edit]") || e.target.closest("[data-del-pad]")) return;
+          if (editing && !touchMoved) {
+            playPad(i, 1.0);
+          }
+        }, { passive: true });
+
+        card.addEventListener("mousedown", (e) => {
+          if (e.target.closest("[data-edit]") || e.target.closest("[data-del-pad]")) return;
+          if (e.button === 0) playPad(i, 1.0);
+        });
+
+        padGrid.appendChild(card);
+      });
+
+      bindEditControls();
+    }
+
+    function refreshCardText(i) {
+      const p = pads[i];
+      if (!p) return;
+      const midiTag = document.getElementById(`midi-${i}`);
+      if (midiTag) midiTag.textContent = `MIDI: ${p.midiNote}`;
+      document.getElementById(`snd-${i}`).textContent = p.soundName;
+      document.getElementById(`info-${i}`).textContent =
+        `Pitch ${p.pitch.toFixed(2)}x | Vol ${Math.round(p.volume * 100)}% | Sens ${p.sensitivity.toFixed(2)}x`;
+      const learnBtn = document.querySelector(`.learn-btn[data-learn="${i}"]`);
+      if (learnBtn && learningPadIdx !== i) {
+        learnBtn.textContent = `MIDI Learn (Key: ${p.midiNote})`;
+      }
+    }
+
+    function bindEditControls() {
+      document.querySelectorAll('button[data-del-pad]').forEach(btn => {
+        btn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          const i = Number(e.target.dataset.delPad);
+          await deletePad(i);
+        });
+      });
+
+      document.querySelectorAll('input[type="file"][data-file]').forEach(el => {
+        el.addEventListener("change", (e) => {
+          const i = Number(e.target.dataset.file);
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = async () => {
+            pads[i].audioData = reader.result;
+            pads[i].soundName = file.name;
+            refreshCardText(i);
+            await loadPadBuffer(i);
+            saveState();
+          };
+          reader.readAsDataURL(file);
+        });
+      });
+
+      document.querySelectorAll('button[data-swap-btn]').forEach(btn => {
+        btn.addEventListener("click", async (e) => {
+          const idxA = Number(e.target.dataset.swapBtn);
+          const sel = document.querySelector(`select[data-swap-target="${idxA}"]`);
+          const idxB = sel ? Number(sel.value) : -1;
+          await swapPadSounds(idxA, idxB);
+        });
+      });
+
+      document.querySelectorAll('button[data-learn]').forEach(el => {
+        el.addEventListener("click", (e) => {
+          const i = Number(e.target.dataset.learn);
+          setLearnMode(i);
+        });
+      });
+
+      document.querySelectorAll('input[data-pitch]').forEach(el => {
+        el.addEventListener("input", (e) => {
+          const i = Number(e.target.dataset.pitch);
+          pads[i].pitch = parseFloat(e.target.value);
+          e.target.previousElementSibling.textContent = `Pitch (${pads[i].pitch.toFixed(2)}x)`;
+          refreshCardText(i);
+          saveState();
+        });
+      });
+
+      document.querySelectorAll('input[data-vol]').forEach(el => {
+        el.addEventListener("input", (e) => {
+          const i = Number(e.target.dataset.vol);
+          pads[i].volume = parseFloat(e.target.value);
+          e.target.previousElementSibling.textContent = `Volume (${Math.round(pads[i].volume * 100)}%)`;
+          refreshCardText(i);
+          saveState();
+        });
+      });
+
+      document.querySelectorAll('input[data-sens]').forEach(el => {
+        el.addEventListener("input", (e) => {
+          const i = Number(e.target.dataset.sens);
+          pads[i].sensitivity = parseFloat(e.target.value);
+          e.target.previousElementSibling.textContent = `Sens (${pads[i].sensitivity.toFixed(2)}x)`;
+          refreshCardText(i);
+          saveState();
+        });
+      });
+    }
+
+    const editBtn = document.getElementById("editBtn");
+    const addPadBtn = document.getElementById("addPadBtn");
+
+    editBtn.addEventListener("click", () => {
+      editing = !editing;
+      if (!editing && learningPadIdx !== null) {
+        setLearnMode(null);
+      }
+      document.body.classList.toggle("editing", editing);
+      editBtn.textContent = editing ? "Edit: ON" : "Edit: OFF";
+      editBtn.classList.toggle("edit-on", editing);
+    });
+
+    addPadBtn.addEventListener("click", async () => {
+      await addNewPad();
+    });
+
+    window.addEventListener("resize", updateGridColumns);
+
+    const presetSelect = document.getElementById("presetSelect");
+    const presetActiveLabel = document.getElementById("presetActiveLabel");
+    const presetNameInput = document.getElementById("presetNameInput");
+    const savePresetBtn = document.getElementById("savePresetBtn");
+    const deletePresetBtn = document.getElementById("deletePresetBtn");
+
+    function updatePresetList() {
+      presetSelect.innerHTML = "";
+      Object.keys(presets).forEach(name => {
+        const opt = document.createElement("option");
+        opt.value = name;
+        opt.textContent = `${name} (${presets[name].length} Pads)`;
+        if (name === currentName) opt.selected = true;
+        presetSelect.appendChild(opt);
+      });
+      presetActiveLabel.textContent = currentName;
+    }
+
+    presetSelect.addEventListener("change", async () => {
+      learningPadIdx = null;
+      currentName = presetSelect.value;
+      presetActiveLabel.textContent = currentName;
+      pads = normalizePads(JSON.parse(JSON.stringify(presets[currentName])));
+      localStorage.setItem(CURRENT_KEY, currentName);
+      renderGrid();
+      await loadAllBuffers();
+    });
+
+    savePresetBtn.addEventListener("click", () => {
+      const typed = presetNameInput.value.trim();
+      if (typed) currentName = typed;
+      saveState();
+      updatePresetList();
+      presetNameInput.value = "";
+    });
+
+    deletePresetBtn.addEventListener("click", async () => {
+      const names = Object.keys(presets);
+      if (names.length <= 1) return;
+      learningPadIdx = null;
+      delete presets[currentName];
+      currentName = Object.keys(presets)[0];
+      pads = normalizePads(JSON.parse(JSON.stringify(presets[currentName])));
+      localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
+      localStorage.setItem(CURRENT_KEY, currentName);
+      updatePresetList();
+      renderGrid();
+      await loadAllBuffers();
+    });
+
+    let statusByte = 0;
+    let data1 = null;
+
+    function handleIncomingMidiNote(note, vel) {
+      if (editing && learningPadIdx !== null && pads[learningPadIdx]) {
+        const targetIdx = learningPadIdx;
+        pads[targetIdx].midiNote = note;
+        saveState();
+        learningPadIdx = null;
+        document.querySelectorAll(".pad").forEach((card) => card.classList.remove("learning"));
+        document.querySelectorAll(".learn-btn").forEach((btn) => {
+          const i = Number(btn.dataset.learn);
+          btn.classList.remove("active");
+          btn.textContent = `MIDI Learn (Key: ${pads[i].midiNote})`;
+        });
+        refreshCardText(targetIdx);
+        playPad(targetIdx, vel / 127);
+        return;
+      }
+
+      for (let i = 0; i < pads.length; i++) {
+        if (pads[i].midiNote === note) {
+          playPad(i, vel / 127);
+        }
+      }
+    }
+
+    function handleByte(b) {
+      if (b >= 0x80) {
+        if (b < 0xF0) {
+          statusByte = b;
+          data1 = null;
+        }
+        return;
+      }
+      if (!statusByte) return;
+      if (data1 === null) {
+        data1 = b;
+      } else {
+        const cmd = statusByte & 0xF0;
+        const note = data1;
+        const vel = b;
+        data1 = null;
+        if (cmd === 0x90 && vel > 0) {
+          handleIncomingMidiNote(note, vel);
+        }
+      }
+    }
+
+    const otgStatus = document.getElementById("otgStatus");
+    const connectBtn = document.getElementById("connectBtn");
+    let activeUsbDevice = null;
+    let activeSerialPort = null;
+
+    function setOtgConnected(label) {
+      otgStatus.textContent = `OTG: ${label}`;
+      otgStatus.classList.add("on");
+    }
+
+    function setOtgDisconnected() {
+      otgStatus.textContent = "OTG: Off";
+      otgStatus.classList.remove("on");
+    }
+
+    if ("serial" in navigator) {
+      navigator.serial.addEventListener("disconnect", (e) => {
+        if (activeSerialPort && e.target === activeSerialPort) {
+          activeSerialPort = null;
+          setOtgDisconnected();
+        }
+      });
+    }
+
+    async function openWebUSB() {
+      if (activeUsbDevice && activeUsbDevice.opened) {
+        try { await activeUsbDevice.close(); } catch (_) {}
+      }
+
+      const device = await navigator.usb.requestDevice({
+        filters: [
+          { vendorId: 0x2341 },
+          { vendorId: 0x2A03 },
+          { vendorId: 0x1A86 },
+          { vendorId: 0x10C4 },
+          { vendorId: 0x0403 }
+        ]
+      });
+
+      activeUsbDevice = device;
+      await device.open();
+      if (device.configuration === null) {
+        await device.selectConfiguration(1);
+      }
+
+      const candidates = [];
+      const interfaces = device.configuration.interfaces || [];
+
+      for (const iface of interfaces) {
+        for (const alt of iface.alternates) {
+          const inEps = (alt.endpoints || []).filter(
+            ep => ep.direction === "in" && (ep.type === "bulk" || ep.type === "interrupt")
+          );
+          if (inEps.length > 0) {
+            let priority = 2;
+            if (alt.interfaceClass === 0x0A) priority = 0;
+            else if (alt.interfaceClass === 0xFF) priority = 1;
+            else if (alt.interfaceClass === 0x02) priority = 3;
+
+            candidates.push({
+              ifaceNum: iface.interfaceNumber,
+              altSetting: alt.alternateSetting,
+              epIn: inEps[0].endpointNumber,
+              packetSize: inEps[0].packetSize || 64,
+              priority
+            });
+          }
+        }
+      }
+
+      candidates.sort((a, b) => a.priority - b.priority);
+
+      let claimed = null;
+      let lastError = null;
+
+      for (const cand of candidates) {
+        try {
+          await device.claimInterface(cand.ifaceNum);
+          if (cand.altSetting !== 0) {
+            try { await device.selectAlternateInterface(cand.ifaceNum, cand.altSetting); } catch (_) {}
+          }
+          claimed = cand;
+          break;
+        } catch (err) {
+          lastError = err;
+        }
+      }
+
+      if (!claimed) {
+        for (const iface of interfaces) {
+          try {
+            await device.claimInterface(iface.interfaceNumber);
+            const alt = iface.alternates[0];
+            const ep = alt && alt.endpoints ? alt.endpoints.find(e => e.direction === "in") : null;
+            claimed = {
+              ifaceNum: iface.interfaceNumber,
+              altSetting: 0,
+              epIn: ep ? ep.endpointNumber : 1,
+              packetSize: ep ? (ep.packetSize || 64) : 64
+            };
+            break;
+          } catch (err) {
+            lastError = err;
+          }
+        }
+      }
+
+      if (!claimed) {
+        try { await device.close(); } catch (_) {}
+        throw new Error(
+          "USB Interface අගුළු වැටී ඇත. වෙනත් Serial/MIDI apps වසා OTG කේබලය ගලවා නැවත සම්බන්ධ කරන්න. " +
+          (lastError ? `(${lastError.message})` : "")
+        );
+      }
+
+      const coding = new Uint8Array([0x00, 0xC2, 0x01, 0x00, 0, 0, 8]);
+      for (const targetIf of new Set([0, claimed.ifaceNum])) {
+        try {
+          await device.controlTransferOut({
+            requestType: "class",
+            recipient: "interface",
+            request: 0x20,
+            value: 0,
+            index: targetIf
+          }, coding);
+          await device.controlTransferOut({
+            requestType: "class",
+            recipient: "interface",
+            request: 0x22,
+            value: 3,
+            index: targetIf
+          });
+        } catch (_) {}
+      }
+
+      setOtgConnected(`${device.productName || "USB"} (IF:${claimed.ifaceNum})`);
+
+      while (device.opened) {
+        try {
+          const res = await device.transferIn(claimed.epIn, claimed.packetSize);
+          if (res && res.data && res.data.byteLength > 0) {
+            const bytes = new Uint8Array(res.data.buffer);
+            for (let i = 0; i < bytes.length; i++) handleByte(bytes[i]);
+          }
+        } catch (_) {
+          setOtgDisconnected();
+          break;
+        }
+      }
+    }
+
+    async function openWebSerial() {
+      const port = await navigator.serial.requestPort();
+      await port.open({ baudRate: 115200 });
+      activeSerialPort = port;
+      setOtgConnected("Serial (115200)");
+      const reader = port.readable.getReader();
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value) {
+            for (let i = 0; i < value.length; i++) handleByte(value[i]);
+          }
+        }
+      } catch (_) {
+        setOtgDisconnected();
+      } finally {
+        reader.releaseLock();
+      }
+    }
+
+    connectBtn.addEventListener("click", async () => {
+      getAudioCtx();
+      try {
+        if ("usb" in navigator && /android/i.test(navigator.userAgent)) {
+          await openWebUSB();
+        } else if ("serial" in navigator) {
+          await openWebSerial();
+        } else if ("usb" in navigator) {
+          await openWebUSB();
+        } else {
+          alert("Web Serial / WebUSB සඳහා Google Chrome හෝ Microsoft Edge browser එක භාවිතා කරන්න.");
+        }
+      } catch (err) {
+        if (err && err.name !== "NotFoundError") {
+          alert(err.message || "OTG error");
+        }
+      }
+    });
+
+    const splash = document.getElementById("splash");
+    function hideSplash() {
+      getAudioCtx();
+      splash.classList.add("done");
+    }
+    splash.addEventListener("click", hideSplash);
+    splash.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      hideSplash();
+    }, { passive: false });
+    setTimeout(hideSplash, 1200);
+
+    loadState();
+    updatePresetList();
+    renderGrid();
+    loadAllBuffers();
+  </script>
+</body>
+</html>
